@@ -1,0 +1,18 @@
+{
+  "name": "Al Medio",
+  "short_name": "Al Medio",
+  "description": "Tarifa del viaje para el chofer, entre Uber y Cabify en Uruguay.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#10120f",
+  "theme_color": "#10120f",
+  "lang": "es",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

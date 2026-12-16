@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#10120f" id="theme-color">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Al Medio">
+  <title>Al Medio — ¿cuánto cobro?</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <link rel="stylesheet" href="styles.css">
+  <script>
+    (function () {
+      try {
+        var saved = JSON.parse(localStorage.getItem("al-medio-settings-v1") || "{}");
+        var theme = saved.theme || "auto";
+        var hour = new Date().getHours();
+        var night = theme === "night" || (theme !== "day" && (hour >= 20 || hour < 7));
+        document.documentElement.dataset.theme = night ? "night" : "day";
+      } catch (err) {
+        document.documentElement.dataset.theme = "day";
+      }
+    })();
+  </script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <img src="icon.svg" width="44" height="44" alt="">
+      <div>
+        <h1>¿Cuánto cobro?</h1>
+        <p>Para el celular. Tres pasos y listo.</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button type="button" id="btn-history" class="btn ghost">Viajes anteriores</button>
+      <button type="button" id="btn-settings" class="btn ghost">Ajustes</button>
+      <button type="button" id="btn-theme" class="btn ghost">Ver de noche</button>
+    </div>
+  </header>
+
+  <p id="file-banner" class="banner" hidden>
+    Abrí Al Medio con el ícono del escritorio para que busque las calles y muestre el mapa.
+  </p>
+  <p id="phone-banner" class="banner phone-banner" hidden></p>
+
+  <main class="workspace">
+    <section class="card step" aria-label="El viaje">
+      <h2><span class="step-num">1</span> El viaje</h2>
+      <p class="lead">Escribí la calle y tocá una opción de la lista.</p>
+      <div id="stops" class="stops"></div>
+      <button type="button" id="btn-add-stop" class="btn block">Agregar una parada</button>
+      <p class="places-label">O tocá un lugar:</p>
+      <div class="places" id="places"></div>
+      <p class="status" id="route-status">Escribí de dónde sale y a dónde va.</p>
+      <div class="map-wrap">
+        <div id="map" role="img" aria-label="Mapa del recorrido"></div>
+        <p id="map-fallback" class="map-fallback" hidden>El mapa no cargó. Igual podés anotar los precios.</p>
+      </div>
+    </section>
+
+    <section class="card step" aria-label="Precios de las aplicaciones">
+      <h2><span class="step-num">2</span> Uber y Cabify</h2>
+      <p class="lead">Estos dos precios se ponen solos con el viaje y cambian si cambia el recorrido.</p>
+
+      <div class="app-block">
+        <div class="app-field">
+          <span class="pill pill-uber">Uber</span>
+          <p class="live-price" id="quote-uber">—</p>
+          <p class="live-caption" id="quote-uber-cap">Esperando el recorrido</p>
+          <label class="field-help">Si en Uber ves otro número
+            <input id="seen-uber" inputmode="decimal" autocomplete="off" placeholder="Escribilo acá" aria-label="Precio que ves en Uber">
+          </label>
+        </div>
+        <button type="button" id="est-uber" class="text-btn" hidden></button>
+        <button type="button" id="btn-uber" class="btn block">Abrir este viaje en Uber</button>
+      </div>
+
+      <div class="app-block">
+        <div class="app-field">
+          <span class="pill pill-cabify">Cabify</span>
+          <p class="live-price" id="quote-cabify">—</p>
+          <p class="live-caption" id="quote-cabify-cap">Esperando el recorrido</p>
+          <label class="field-help">Si en Cabify ves otro número
+            <input id="seen-cabify" inputmode="decimal" autocomplete="off" placeholder="Escribilo acá" aria-label="Precio que ves en Cabify">
+          </label>
+        </div>
+        <button type="button" id="est-cabify" class="text-btn" hidden></button>
+        <button type="button" id="btn-cabify" class="btn block">Copiar las direcciones para Cabify</button>
+      </div>
+    </section>
+
+    <section class="card step ticket" aria-label="Precio a cobrar">
+      <h2><span class="step-num">3</span> Lo que le cobrás</h2>
+      <p class="kicker" id="price-kicker">Tu precio</p>
+      <p class="hero-price" id="hero-price">—</p>
+      <p class="hero-note" id="hero-note">Cuando esté el recorrido, acá queda el precio del medio.</p>
+      <div class="compare" id="compare"></div>
+      <div class="choices">
+        <button type="button" class="choice" data-mode="middle">El del medio</button>
+        <button type="button" class="choice" data-mode="uber">Cobrar lo de Uber</button>
+        <button type="button" class="choice" data-mode="cabify">Cobrar lo de Cabify</button>
+      </div>
+      <label class="custom-price">Si querés otro precio, escribilo
+        <input id="custom-price" inputmode="decimal" autocomplete="off" placeholder="El monto">
+      </label>
+      <div class="actions">
+        <button type="button" id="btn-wa" class="btn wa block">Mandar por WhatsApp</button>
+        <button type="button" id="btn-copy" class="btn block">Copiar el mensaje</button>
+        <button type="button" id="btn-new" class="btn ghost block">Empezar otro viaje</button>
+      </div>
+    </section>
+
+    <details class="card more">
+      <summary>Más opciones</summary>
+      <p class="lead">Peaje, espera, redondeo y la cuenta del taxímetro. No hace falta para un viaje común.</p>
+
+      <div class="metrics">
+        <label>Kilómetros
+          <input id="km" inputmode="decimal" autocomplete="off" placeholder="0">
+        </label>
+        <label>Minutos
+          <input id="minutes" inputmode="decimal" autocomplete="off" placeholder="0">
+        </label>
+      </div>
+      <button type="button" id="use-route" class="text-btn" hidden>Volver a los kilómetros del mapa</button>
+      <div class="text-row">
+        <button type="button" id="btn-example" class="text-btn">Probar con un viaje de ejemplo</button>
+        <button type="button" id="btn-return" class="text-btn">Ida y vuelta</button>
+        <button type="button" id="btn-gmaps" class="text-btn">Ver en Google Maps</button>
+      </div>
+
+      <p class="places-label">Acomodar el precio entre las dos apps</p>
+      <div class="aim-labels">
+        <span id="aim-left">Uber</span>
+        <span>Medio</span>
+        <span id="aim-right">Cabify</span>
+      </div>
+      <input id="aim" type="range" min="0" max="100" value="50" aria-label="Elegir un punto entre Uber y Cabify">
+      <button type="button" class="btn block" data-mode="undercut">Cobrar un poco menos que la más barata</button>
+
+      <div class="chips" id="round-chips">
+        <span class="chip-label">Redondeo</span>
+        <button type="button" data-step="1">Al peso</button>
+        <button type="button" data-step="10">A $ 10</button>
+        <button type="button" data-step="50">A $ 50</button>
+      </div>
+
+      <div class="extras">
+        <label>Minutos de espera
+          <input id="wait" inputmode="numeric" autocomplete="off" value="0">
+        </label>
+        <label>Peaje
+          <input id="toll" inputmode="decimal" autocomplete="off" value="0">
+        </label>
+        <label>Valijas extra
+          <input id="bags" inputmode="numeric" autocomplete="off" value="0">
+        </label>
+      </div>
+      <div class="chips" id="toll-chips"></div>
+      <p class="hint">Sumá el peaje si Uber o Cabify no lo incluyeron. La primera valija no se cobra.</p>
+      <label class="check">
+        <input type="checkbox" id="surcharge">
+        <span>Es de noche, domingo o feriado. El taxímetro lleva 20% más.</span>
+      </label>
+
+      <div class="receipt" id="receipt"></div>
+
+      <label class="note-field">Una nota para el pasajero
+        <textarea id="note" rows="2" maxlength="280" placeholder="Efectivo, te espero en la puerta…"></textarea>
+      </label>
+      <button type="button" id="btn-save" class="btn block">Guardar este viaje</button>
+
+      <div class="estimate-grid">
+        <label>Tipo de auto
+          <select id="category"></select>
+        </label>
+        <label>Zona del taxímetro
+          <select id="zone"></select>
+        </label>
+        <label>Si Uber está más caro (1 es normal)
+          <input id="demand-uber" type="number" min="0.5" max="5" step="0.1" value="1">
+        </label>
+        <label>Si Cabify está más caro (1 es normal)
+          <input id="demand-cabify" type="number" min="0.5" max="5" step="0.1" value="1">
+        </label>
+      </div>
+      <div id="estimate-detail"></div>
+      <p class="hint source">La cuenta aproximada usa bajada de bandera, kilómetros y minutos. El taxímetro sigue la resolución del MEF 111/026, de julio de 2026.</p>
+    </details>
+  </main>
+
+  <div class="dock">
+    <div>
+      <span id="dock-kicker">A cobrar</span>
+      <strong id="dock-price">—</strong>
+    </div>
+    <button type="button" id="dock-copy" class="btn wa">WhatsApp</button>
+  </div>
+  <div id="toast" class="toast" role="status" hidden></div>
+  <p id="boot" hidden>iniciando</p>
+
+  <dialog id="settings" class="panel">
+    <form method="dialog" id="settings-form">
+      <div class="card-head">
+        <h2>Ajustes</h2>
+        <button type="button" id="set-close" class="btn ghost">Cerrar</button>
+      </div>
+      <p class="lead">Los precios del viaje salen de la bajada, los kilómetros y los minutos. Si un viaje real no coincide, cambiá esos números.</p>
+      <div class="estimate-grid">
+        <label>Tu nombre en el mensaje
+          <input id="set-name" autocomplete="name" maxlength="40">
+        </label>
+        <label>Pantalla
+          <select id="set-theme">
+            <option value="auto">Según la hora</option>
+            <option value="day">Clara</option>
+            <option value="night">Oscura</option>
+          </select>
+        </label>
+        <label>De cada $ 100 de la app, ¿cuántos te quedan?
+          <input id="set-keep" inputmode="numeric" autocomplete="off">
+        </label>
+      </div>
+      <p class="hint">Un relevamiento de ACUA en 2026 vio que al conductor de Uber le quedó cerca del 64%. Poné el número que te queda a vos.</p>
+      <h3 id="set-cat-title">Categoría</h3>
+      <div class="rate-grid">
+        <fieldset>
+          <legend>Uber</legend>
+          <label>Bajada <input id="set-uber-base" inputmode="decimal" autocomplete="off"></label>
+          <label>Por km <input id="set-uber-km" inputmode="decimal" autocomplete="off"></label>
+          <label>Por minuto <input id="set-uber-min" inputmode="decimal" autocomplete="off"></label>
+          <label>Mínimo <input id="set-uber-minimum" inputmode="decimal" autocomplete="off"></label>
+        </fieldset>
+        <fieldset>
+          <legend>Cabify</legend>
+          <label>Bajada <input id="set-cabify-base" inputmode="decimal" autocomplete="off"></label>
+          <label>Por km <input id="set-cabify-km" inputmode="decimal" autocomplete="off"></label>
+          <label>Por minuto <input id="set-cabify-min" inputmode="decimal" autocomplete="off"></label>
+          <label>Mínimo <input id="set-cabify-minimum" inputmode="decimal" autocomplete="off"></label>
+        </fieldset>
+      </div>
+      <h3>Ajustar con un viaje que ya viste</h3>
+      <p class="hint">Anotá kilómetros, minutos y el precio que mostró la app.</p>
+      <div class="cal-grid">
+        <label>Km Uber <input id="cal-uber-km" inputmode="decimal" autocomplete="off"></label>
+        <label>Min Uber <input id="cal-uber-min" inputmode="decimal" autocomplete="off"></label>
+        <label>Precio Uber <input id="cal-uber-price" inputmode="decimal" autocomplete="off"></label>
+        <button type="button" id="cal-uber" class="btn">Ajustar Uber</button>
+        <label>Km Cabify <input id="cal-cabify-km" inputmode="decimal" autocomplete="off"></label>
+        <label>Min Cabify <input id="cal-cabify-min" inputmode="decimal" autocomplete="off"></label>
+        <label>Precio Cabify <input id="cal-cabify-price" inputmode="decimal" autocomplete="off"></label>
+        <button type="button" id="cal-cabify" class="btn">Ajustar Cabify</button>
+      </div>
+      <p class="hint" id="cal-msg"></p>
+      <div class="actions">
+        <button type="button" id="set-save" class="btn primary block">Guardar</button>
+        <button type="button" id="set-reset" class="btn ghost block">Volver a los números de ejemplo</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="history" class="panel">
+    <div class="card-head">
+      <h2>Viajes anteriores</h2>
+      <button type="button" id="hist-close" class="btn ghost">Cerrar</button>
+    </div>
+    <div id="history-list"></div>
+    <button type="button" id="hist-clear" class="btn ghost">Borrar todos</button>
+  </dialog>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script src="fare.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
